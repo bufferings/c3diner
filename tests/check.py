@@ -108,6 +108,17 @@ class C3DinerTests(unittest.TestCase):
             self.assertEqual(run(["demo"], " \t\n").returncode, 2)
             self.assertEqual(run(["demo"], task, 9).returncode, 9)
 
+            # claude --bg は標準入力も依頼文に足す。ファイルから渡しても二重にならないこと。
+            stub.write_text('#!/bin/sh\ncat /dev/stdin > "$FAKE_STDIN"\n')
+            source, seen = folder / "task.txt", folder / "stdin.txt"
+            source.write_text(task, encoding="utf-8")
+            with source.open() as stdin:
+                subprocess.run(
+                    ["/bin/sh", script, "demo"], cwd=folder, stdin=stdin, check=True,
+                    env={"PATH": f"{folder}:/usr/bin:/bin", "FAKE_STDIN": str(seen)},
+                )
+            self.assertEqual(seen.read_text(), "")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 #!/bin/sh
 # カレントディレクトリで起動し、ID と診断は Claude Code の出力のまま返す。
+# claude --bg は標準入力も依頼文の後ろに足すので、読み終えた標準入力は渡さない。
 set -eu
 if [ "$#" -ne 1 ]; then
   echo '使い方: sh dispatch.sh 名前 < 依頼文' >&2
@@ -18,4 +19,4 @@ test -f "$plugin/agents/worker.md" || { echo 'Worker 定義が見つかりませ
 exec claude --plugin-dir "$plugin" --bg --agent c3diner:worker --name "$1" \
   "明示的な依頼がない限りコミット、push、PR 作成はしないでください。
 以下が今回の依頼です。
-$task"
+$task" </dev/null
