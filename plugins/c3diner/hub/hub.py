@@ -361,11 +361,16 @@ function renderPending(pending, sessions) {
   if (empty) empty.hidden = pending.length > 0;
 }
 
-function renderSessions(sessions) {
+function renderSessions(sessions, pending) {
+  // Hub が答えを預かっている間、claude agents では working に見えるので、Hub 側で待ちを示す。
+  const waiting = new Map();
+  for (const p of pending) waiting.set(p.job, p.kind === "question" ? "質問" : "許可");
+  const sorted = [...sessions].sort((a, b) => waiting.has(b.id) - waiting.has(a.id));
   const body = document.getElementById("sessions");
-  body.replaceChildren(...sessions.map(s => {
-    const state = s.state || s.status || "";
-    const wait = s.waitingFor ? " (" + s.waitingFor + ")" : "";
+  body.replaceChildren(...sorted.map(s => {
+    const hub = waiting.get(s.id);
+    const state = hub ? "blocked" : (s.state || s.status || "");
+    const wait = hub ? " (Hub で" + hub + "を待っています)" : s.waitingFor ? " (" + s.waitingFor + ")" : "";
     const command = "claude attach " + s.id;
     const copy = el("button", {}, "コピー");
     copy.addEventListener("click", () => navigator.clipboard.writeText(command));
@@ -383,7 +388,7 @@ async function refresh() {
     const res = await fetch("/api/state", {headers: {"X-Hub-Token": TOKEN}});
     const data = await res.json();
     renderPending(data.pending, data.sessions);
-    renderSessions(data.sessions);
+    renderSessions(data.sessions, data.pending);
     document.getElementById("agents-error").textContent = data.error || "";
     document.getElementById("status").textContent = "更新 " + new Date().toLocaleTimeString();
   } catch (e) {

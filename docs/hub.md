@@ -16,7 +16,7 @@ Python 3 の標準ライブラリだけを使い、`127.0.0.1:8765` で待ち受
 
 - **あなたの番**　バックグラウンドの Worker の質問 (AskUserQuestion) と許可の確認が並ぶ。選択肢か自由記述で答える、今回だけ許可する、理由を添えて拒否する、のどれかを選ぶ。
 - **端末で答える**　`claude attach ID` で入り、Esc でその確認を止めてから返事を書く。止めるまでは Hub でも答えられるので、途中で気が変わっても戻れる。止めると Hub のカードは消える。
-- **担当**　`claude agents --json --all` のバックグラウンドの担当を数秒ごとに読み、状態と `claude attach ID` を並べる。
+- **担当**　`claude agents --json --all` のバックグラウンドの担当を数秒ごとに読み、状態と `claude attach ID` を並べる。Hub が答えを預かっている間、`claude agents` では `working` (status `busy`) に見えるため、その担当は Hub が「blocked (Hub で質問を待っています)」と表示して上に並べる。
 
 完了したあとの追加の指示は、今は `claude attach ID` で送る。
 
@@ -42,9 +42,8 @@ Hub が答えるまで、端末にはいつもの確認が出ない。いつも�
 
 ## まだ確かめていないこと
 
-- 実際の `claude --bg` の Worker で、フックが呼ばれ、Hub からの答えで質問と許可が進むか。
+- Hub からの答えで質問と許可が進むか。質問が Hub に出ることは Mac で確認した。
 - `CLAUDE_JOB_DIR` の末尾が `claude agents` の短い ID と一致するか。一致しないと、カードの担当名が ID だけになる。
-- Hub が答えを預かっている間の `claude agents` の state。`blocked` ではなく `working` に見える可能性がある。
 - attach した端末で Esc を押すと、待っているフックが止まり、返事を書けるか。
 - auto mode の Worker で、許可の確認がどのくらい Hub に届くか。
 

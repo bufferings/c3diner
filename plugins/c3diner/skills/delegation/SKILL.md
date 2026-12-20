@@ -37,7 +37,7 @@ C3DINER_TASK
 
 | state | 次に確認すること |
 | --- | --- |
-| working | 作業中。必要なら `claude logs ID` で直近の出力を見る |
+| working | 作業中。必要なら `claude logs ID` で直近の出力を見る。C3 Diner Hub が質問や許可を預かっている間も working に見えるので、本人が Hub を使っているなら Hub の「あなたの番」も確認してもらう |
 | blocked | waitingFor と該当セッションで入力待ちの理由を確認する |
 | done | 直近の応答が終了した状態。返事が「完了」か「中断」か読み、成果と完了条件を突き合わせる。確認を求める文で終わっていれば、本人に伝える |
 | failed / stopped | 再実行の前にログと作業の残りを確認する |
