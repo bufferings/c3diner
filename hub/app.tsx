@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Answer, Pending, Question, Session } from "./server";
+import type { Bubble } from "./chat";
 
 type State = { sessions: Session[]; pending: Pending[]; error: string | null };
 
@@ -163,7 +164,87 @@ function PendingCard({ item, sessions, onDone }: { item: Pending; sessions: Sess
   );
 }
 
-function SessionRow({ session, waiting }: { session: Session; waiting?: Pending["kind"] }) {
+function ChatPane({ session, waiting, onClose }: { session: Session; waiting?: Pending["kind"]; onClose: () => void }) {
+  const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const id = session.id ?? "";
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/transcript?id=${encodeURIComponent(id)}`, { headers: HEADERS });
+        const data = await res.json();
+        if (alive) setBubbles(data.bubbles ?? []);
+      } catch {}
+    };
+    load();
+    const timer = setInterval(load, 2000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [id]);
+
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [bubbles.length]);
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/send", {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ id, text }),
+      });
+      if (res.ok) setText("");
+      else setError((await res.json().catch(() => ({}))).error ?? "送れませんでした");
+    } catch {
+      setError("送れませんでした。Hub が動いているか確認してください。");
+    }
+    setBusy(false);
+  };
+
+  return (
+    <aside className="chat">
+      <div className="chat-head">
+        <b>{session.name ?? id}</b> <span className="meta">{id} · {session.state}</span>
+        <button onClick={onClose}>閉じる</button>
+      </div>
+      <div className="bubbles" ref={list}>
+        {bubbles.length === 0 && <p className="empty">まだ会話がありません。</p>}
+        {bubbles.map((b, i) => (
+          <div key={i} className={`bubble ${b.role}`}>
+            {b.text}
+          </div>
+        ))}
+      </div>
+      <textarea
+        value={text}
+        placeholder={waiting ? "左のカードで答えてください" : "この担当に送る (Ctrl+Enter で送る)"}
+        disabled={!!waiting}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !busy && text.trim()) submit();
+        }}
+      />
+      <div>
+        <button disabled={busy || !!waiting || !text.trim()} onClick={submit}>
+          {busy ? "送っています" : "送る"}
+        </button>
+        <span className="meta"> 書いた本文だけを、見えない attach に打ち込みます。作業中でも送れます。</span>
+      </div>
+      <p className="error">{error}</p>
+    </aside>
+  );
+}
+
+function SessionRow({ session, waiting, onOpen }: { session: Session; waiting?: Pending["kind"]; onOpen: () => void }) {
   // Hub が答えを預かっている間、claude agents では working に見えるので、Hub 側で待ちを示す。
   const state = waiting ? "blocked" : (session.state ?? session.status ?? "");
   const detail = waiting
@@ -183,7 +264,8 @@ function SessionRow({ session, waiting }: { session: Session; waiting?: Pending[
       </td>
       <td className="meta">{session.cwd}</td>
       <td>
-        <code>{command}</code> <button onClick={() => navigator.clipboard.writeText(command)}>コピー</button>
+        <button onClick={onOpen}>会話</button> <code>{command}</code>{" "}
+        <button onClick={() => navigator.clipboard.writeText(command)}>コピー</button>
       </td>
     </tr>
   );
@@ -192,6 +274,7 @@ function SessionRow({ session, waiting }: { session: Session; waiting?: Pending[
 function App() {
   const [state, setState] = useState<State>({ sessions: [], pending: [], error: null });
   const [status, setStatus] = useState("読み込み中");
+  const [open, setOpen] = useState<string | null>(null);
 
   const refresh = async () => {
     try {
@@ -210,6 +293,7 @@ function App() {
   }, []);
 
   const waiting = new Map(state.pending.map((p) => [p.job, p.kind]));
+  const chat = state.sessions.find((s) => s.id === open);
   const sessions = [...state.sessions].sort((a, b) => +waiting.has(b.id ?? "") - +waiting.has(a.id ?? ""));
 
   return (
@@ -218,6 +302,7 @@ function App() {
         <h1>C3 Diner Hub</h1>
         <span>{status}</span>
       </header>
+      <div className="layout">
       <main>
         <h2>あなたの番</h2>
         {state.pending.length === 0 && <p className="empty">待っている確認はありません。</p>}
@@ -237,7 +322,7 @@ function App() {
           </thead>
           <tbody>
             {sessions.map((s) => (
-              <SessionRow key={s.id} session={s} waiting={waiting.get(s.id ?? "")} />
+              <SessionRow key={s.id} session={s} waiting={waiting.get(s.id ?? "")} onOpen={() => setOpen(s.id ?? null)} />
             ))}
             {sessions.length === 0 && (
               <tr>
@@ -249,6 +334,8 @@ function App() {
           </tbody>
         </table>
       </main>
+      {chat && <ChatPane key={chat.id} session={chat} waiting={waiting.get(chat.id ?? "")} onClose={() => setOpen(null)} />}
+      </div>
     </>
   );
 }

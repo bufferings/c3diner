@@ -1,6 +1,6 @@
 // Hub とフックの中継 (relay.sh) を、偽の claude コマンドでつないで確かめる。
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startHub } from "./server";
@@ -9,10 +9,37 @@ const ROOT = resolve(import.meta.dir, "..");
 const RELAY = join(ROOT, "plugins/c3diner/hooks/relay.sh");
 const folder = mkdtempSync(join(tmpdir(), "c3diner hub "));
 const stub = join(folder, "claude");
-writeFileSync(stub, `#!/bin/sh\necho '[{"kind":"background","id":"job1","state":"working"},{"kind":"interactive"}]'\n`);
+const SESSION = "11111111-2222-3333-4444-555555555555";
+// attach では画面を出して1行読み、打ち込まれたものを FAKE_TYPED に残す。ほかは claude agents の代わり。
+writeFileSync(
+  stub,
+  `#!/bin/sh
+if [ "$1" = attach ]; then
+  printf '%s\\n' "$FAKE_SCREEN"
+  IFS= read -r line
+  printf '%s' "$line" > "$FAKE_TYPED"
+  sleep 5
+  exit 0
+fi
+echo '[{"kind":"background","id":"job1","state":"working","sessionId":"${SESSION}"},{"kind":"interactive"}]'
+`,
+);
 chmodSync(stub, 0o700);
+mkdirSync(join(folder, "projects/-work"), { recursive: true });
+writeFileSync(
+  join(folder, `projects/-work/${SESSION}.jsonl`),
+  [
+    { type: "user", message: { role: "user", content: "README を読んで" } },
+    { type: "user", isMeta: true, message: { role: "user", content: "内部のメモ" } },
+    { type: "assistant", message: { content: [{ type: "text", text: "読みます" }, { type: "tool_use", name: "Read", input: { file_path: "README.md" } }] } },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", content: "..." }] } },
+    { type: "assistant", isSidechain: true, message: { content: [{ type: "text", text: "サブエージェント" }] } },
+  ]
+    .map((e) => JSON.stringify(e))
+    .join("\n") + '\n{"type":"assist',
+);
 
-const hub = startHub({ port: 0, claude: stub });
+const hub = startHub({ port: 0, claude: stub, projects: join(folder, "projects") });
 const base = `http://127.0.0.1:${hub.port}`;
 afterAll(() => {
   hub.stop(true);
@@ -130,4 +157,50 @@ test("Hub が受け持たないときは何も返さない", async () => {
   const port = closed.port;
   closed.stop(true);
   expect(await relay(bash, { port }).output).toEqual({ code: 0, out: "" });
+});
+
+const send = (body: object, headers: Record<string, string> = {}) =>
+  fetch(`${base}/api/send`, {
+    method: "POST",
+    headers: { ...ui, "Content-Type": "application/json", Origin: base, ...headers },
+    body: JSON.stringify(body),
+  });
+
+test("会話記録を吹き出しにする", async () => {
+  const res = await fetch(`${base}/api/transcript?id=job1`, { headers: ui });
+  expect((await res.json()).bubbles.map((b: any) => [b.role, b.text])).toEqual([
+    ["user", "README を読んで"],
+    ["assistant", "読みます"],
+    ["tool", "Read: README.md"],
+  ]);
+  expect((await fetch(`${base}/api/transcript?id=job1`)).status).toBe(403);
+});
+
+test("右ペインの本文を attach に打ち込む", async () => {
+  const typed = join(folder, "typed.txt");
+  process.env.FAKE_TYPED = typed;
+  process.env.FAKE_SCREEN = "❯ ";
+  expect((await send({ id: "job1", text: "続けて" }, { Origin: "http://evil.example" })).status).toBe(403);
+  for (const text of ["/clear", "  !rm -rf build", "   "]) expect((await send({ id: "job1", text })).status).toBe(400);
+  expect((await send({ id: "nobody", text: "続けて" })).status).toBe(404);
+  expect(existsSync(typed)).toBe(false);
+
+  const res = await send({ id: "job1", text: "続けて" });
+  expect(res.status).toBe(200);
+  expect(readFileSync(typed, "utf8")).toBe("\x1b[200~続けて\x1b[201~");
+  rmSync(typed);
+
+  // 確認の画面が開いていたら打ち込まない
+  process.env.FAKE_SCREEN = "Enter to select · ↑/↓ to navigate · Esc to cancel";
+  expect((await send({ id: "job1", text: "続けて" })).status).toBe(409);
+  await Bun.sleep(300);
+  expect(existsSync(typed)).toBe(false);
+
+  // Hub が質問を預かっている間は送らない
+  process.env.FAKE_SCREEN = "❯ ";
+  const { output } = relay(ask);
+  const [item] = (await waitPending()).pending;
+  expect((await send({ id: "job1", text: "続けて" })).status).toBe(409);
+  await answer({ id: item.id, action: "answer", answers: { "どちら？": "A" } });
+  await output;
 });
