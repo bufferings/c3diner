@@ -48,7 +48,7 @@ claude plugin install c3diner@c3diner
 | 並行作業で変更がぶつからないようにしたい | [worktree](plugins/c3diner/skills/worktree/SKILL.md) |
 | 結果が依頼に応えているか確かめたい | [verification](plugins/c3diner/skills/verification/SKILL.md) |
 | 図を見ながら設計の相談やレビューをしたい | [visual-review](plugins/c3diner/skills/visual-review/SKILL.md) |
-| 以前の判断を調べたい、今回の学びを残したい | [knowledge](plugins/c3diner/skills/knowledge/SKILL.md) |
+| 以前の判断を調べたい、今回の学びや C3 Diner への気づきを残したい | [knowledge](plugins/c3diner/skills/knowledge/SKILL.md) |
 
 ## 図を見ながら話す
 
@@ -115,6 +115,14 @@ claude
 ```sh
 claude --plugin-dir ./plugins/c3diner
 ```
+
+使っている途中の気づきは、その場で本体を直さず Issue に残します。
+
+```text
+/c3diner:knowledge delegation で Worker の質問に気づけなかった。C3 Diner への気づきとして残してください。
+```
+
+育てるセッションでは、溜まった Issue を読んでスキルの修正を PR にします。取り込むかはマージで決めます。
 
 インストールした状態での動きを push 前に確かめたいときは、手元のリポジトリをマーケットプレイスとして登録します。
 
