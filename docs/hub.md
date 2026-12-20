@@ -6,13 +6,15 @@
 
 ## 使い方
 
-C3 Diner を育てるときのクローンから起動し、表示された URL をブラウザで開く。止めるときは Ctrl+C。
+C3 Diner を育てるときのクローンで、[Bun](https://bun.sh) を使って起動し、表示された URL をブラウザで開く。止めるときは Ctrl+C。
 
 ```sh
-python3 plugins/c3diner/hub/hub.py
+cd hub
+bun install
+bun server.ts
 ```
 
-Python 3 の標準ライブラリだけを使い、`127.0.0.1:8765` で待ち受ける。ポートを変えるときは、Worker を起動する端末にも同じ `C3DINER_HUB_PORT` を設定する。このフォルダの担当だけを並べるときは `--cwd "$PWD"` を付ける。
+[server.ts](../hub/server.ts) 一つのプロセスが、React の画面 ([app.tsx](../hub/app.tsx)) を配信し、フックの受け口も持つ。`127.0.0.1:8765` で待ち受ける。ポートを変えるときは、Worker を起動する端末にも同じ `C3DINER_HUB_PORT` を設定する。このフォルダの担当だけを並べるときは `--cwd "$PWD"` を付ける。
 
 - **あなたの番**　バックグラウンドの Worker の質問 (AskUserQuestion) と許可の確認が並ぶ。選択肢か自由記述で答える、今回だけ許可する、理由を添えて拒否する、のどれかを選ぶ。
 - **端末で答える**　`claude attach ID` で入り、Esc でその確認を止めてから返事を書く。止めるまでは Hub でも答えられるので、途中で気が変わっても戻れる。止めると Hub のカードは消える。
@@ -22,11 +24,11 @@ Python 3 の標準ライブラリだけを使い、`127.0.0.1:8765` で待ち受
 
 ## 仕組み
 
-C3 Diner プラグインの [hooks.json](../plugins/c3diner/hooks/hooks.json) が、質問の前 (PreToolUse) と許可の確認 (PermissionRequest) で [relay.py](../plugins/c3diner/hub/relay.py) を呼ぶ。relay.py は確認の内容を Hub に渡し、Hub で答えが決まるまで待つ。答えはフックの戻り値として、待っているその確認だけに返る。[hub.py](../plugins/c3diner/hub/hub.py) が答えを預かる仕組みと画面を持つ。
+C3 Diner プラグインの [hooks.json](../plugins/c3diner/hooks/hooks.json) が、質問の前 (PreToolUse) と許可の確認 (PermissionRequest) で [relay.sh](../plugins/c3diner/hooks/relay.sh) を呼ぶ。relay.sh は sh と curl だけで、確認の内容を Hub に渡し、Hub で答えが決まるまで待つ。答えはフックの戻り値として、待っているその確認だけに返る。Worker 側に Bun は要らない。
 
 | 場面 | 動き |
 | --- | --- |
-| 通常の会話 (`CLAUDE_JOB_DIR` がない) | relay.py は何もしない。いつもの確認が出る |
+| 通常の会話 (`CLAUDE_JOB_DIR` がない) | relay.sh は何もしない。いつもの確認が出る |
 | Hub を起動していない | 接続できず、何もしない。いつもの確認が出る |
 | 50 分答えなかった | Hub が空の応答を返し、いつもの確認が出る |
 | Worker が止まった | 待っていた接続が切れ、Hub の一覧から消える |
@@ -36,7 +38,7 @@ Hub が答えるまで、端末にはいつもの確認が出ない。いつも�
 ## 安全のために
 
 - 127.0.0.1 だけで待ち受け、Host が `127.0.0.1` か `localhost` でない要求は断る。
-- 回答の送信には、起動ごとに作る合言葉と同じ Origin を求める。ほかの Web ページからは送れない。
+- 画面の API には独自ヘッダーを、回答の送信にはさらに同じ Origin を求める。ほかの Web ページからは読み取りも送信もできない。フックの受け口は Origin の付いた要求を断る。
 - 許可は「今回だけ」。許可ルールの追加やモードの変更は Hub からはしない。
 - 画面は確認の内容を文字としてだけ表示する。Content-Security-Policy で外部の読み込みを止める。
 
