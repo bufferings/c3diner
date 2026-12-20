@@ -106,7 +106,15 @@ claude
 
 ## C3 Diner Hub
 
-複数のエージェントの動きを見ながら、質問に答えたり、図にコメントしたりできる Mac アプリを、別リポジトリ `c3diner-hub` で開発する構想です。すべてのスキルとエージェントは Hub なしで使えます。[構想と検証したいこと](docs/hub.md) をまとめました。
+バックグラウンドの Worker の状態を一覧し、質問と許可の確認にブラウザから答えるローカルのページです。このリポジトリの `hub/` で [Bun](https://bun.sh) を使って起動し、表示された URL を開きます。
+
+```sh
+cd hub
+bun install
+bun server.ts
+```
+
+Hub を起動していないときは、これまでどおり `claude attach ID` で答えます。すべてのスキルとエージェントは Hub なしで使えます。仕組みと未確認の点は [docs/hub.md](docs/hub.md) にまとめました。
 
 ## C3 Diner を育てる
 
@@ -136,13 +144,13 @@ GitHub から登録したマーケットプレイスと名前が同じ `c3diner`
 ### 変更を確かめる
 
 ```sh
-python3 tests/check.py
+bun test
 claude plugin validate .
 claude plugin validate ./plugins/c3diner
 ```
 
-最初のコマンドは Python 3 の標準ライブラリと sh だけを使います。委譲先をテスト用のコマンドに置き換えるので、Claude Code は起動しません。残りは Claude Code の公式バリデーターです。
+最初のコマンドはリポジトリのルートで実行します。Hub のテストも含むので、先に `hub/` で `bun install` しておきます。委譲先をテスト用のコマンドに置き換え、Hub は空いているポートで一時的に起動するので、Claude Code は起動しません。残りは Claude Code の公式バリデーターです。
 
-実際のセッションでは、最初の例で原則を一つだけ呼べること、図への質問で元のファイルが変わらないこと、委譲で別の Worker が一件だけ起動することを確認します。
+実際のセッションでは、最初の例で原則を一つだけ呼べること、図への質問で元のファイルが変わらないこと、委譲で別の Worker が一件だけ起動することを確認します。Hub を直したときは、Hub を起動してから質問する Worker を一人任せ、Hub で答えると Worker が続きを進めることを確かめます。
 
 [スキル](https://code.claude.com/docs/en/skills) · [プラグイン](https://code.claude.com/docs/en/plugins/create) · [エージェント](https://code.claude.com/docs/en/sub-agents) · [バックグラウンド実行](https://code.claude.com/docs/en/agent-view)
