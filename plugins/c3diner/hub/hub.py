@@ -95,9 +95,7 @@ class Hub:
 
 
 def build_reply(item, action, answers, message):
-    """Claude Code のフックが読む JSON を作る。None は「端末で答える」(通常の確認に進む)。"""
-    if action == "terminal":
-        return None
+    """Claude Code のフックが読む JSON を作る。"""
     if item["kind"] == "question":
         if action != "answer":
             raise ValueError(action)
@@ -353,9 +351,9 @@ function renderPending(pending, sessions) {
     card.append(el("div", {}, el("b", {}, title)),
       el("div", {class: "meta"}, sessionLabel(item, sessions) + " · " + (item.cwd || "") + " · " + new Date(item.since * 1000).toLocaleTimeString()));
     const buttons = item.kind === "question" ? questionCard(item, card) : permissionCard(item, card);
-    const terminal = el("button", {}, "端末で答える");
-    terminal.addEventListener("click", () => send(item, {action: "terminal"}, card));
-    card.append(el("div", {}, ...buttons, terminal), el("p", {class: "error"}));
+    card.append(el("div", {}, ...buttons), el("p", {class: "error"}),
+      el("p", {class: "meta"}, "端末で答えるときは claude attach " + item.job +
+        " で入り、Esc で止めてから返事を書く。止めるまでは、ここでも答えられる。"));
     cards.set(item.id, card);
     root.append(card);
   }

@@ -199,18 +199,22 @@ class C3DinerTests(unittest.TestCase):
 
             bash = {"hook_event_name": "PermissionRequest", "tool_name": "Bash",
                     "tool_input": {"command": "rm -rf build"}, "cwd": tmp}
-            for action, expected in (("deny", "deny"), ("allow", "allow"), ("terminal", None)):
+            for action, expected in (("deny", "deny"), ("allow", "allow")):
                 thread, box = answer_async(bash)
                 item, = wait_pending()["pending"]
                 self.assertEqual(call("/api/answer", {"id": item["id"], "action": action,
                                                       "message": "不要"}, token=token)[0], 200)
                 thread.join(30)
-                out = box["result"].stdout.strip()
-                if expected is None:
-                    self.assertEqual(out, "")
-                else:
-                    decision = json.loads(out)["hookSpecificOutput"]["decision"]
-                    self.assertEqual(decision["behavior"], expected)
+                decision = json.loads(box["result"].stdout)["hookSpecificOutput"]["decision"]
+                self.assertEqual(decision["behavior"], expected)
+            thread, box = answer_async(bash)
+            item, = wait_pending()["pending"]
+            self.assertEqual(call("/api/answer", {"id": item["id"], "action": "terminal"},
+                                  token=token)[0], 400)
+            self.assertEqual(len(wait_pending()["pending"]), 1)
+            self.assertEqual(call("/api/answer", {"id": item["id"], "action": "allow"},
+                                  token=token)[0], 200)
+            thread.join(30)
 
             gone = subprocess.Popen(
                 ["python3", PLUGIN / "hub/relay.py"], stdin=subprocess.PIPE, text=True,
