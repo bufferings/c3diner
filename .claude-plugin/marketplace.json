@@ -1,6 +1,11 @@
 {
   "name": "c3diner",
-  "owner": { "name": "bufferings" },
+  "owner": {
+    "name": "bufferings"
+  },
+  "metadata": {
+    "description": "Claude Code と一緒に仕事の進め方を試し、磨いていくための個人用プラグイン。"
+  },
   "plugins": [
     {
       "name": "c3diner",

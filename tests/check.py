@@ -75,6 +75,7 @@ class C3DinerTests(unittest.TestCase):
         self.assertTrue({"reply-route", "fallback"} <= set(page.ids))
         self.assertTrue(set(re.findall(r"url\(#([^)]+)\)", source)) <= set(page.ids))
         self.assertFalse(page.active_content)
+        self.assertIn("default-src 'none'", source)
 
     def test_dispatch(self):
         with tempfile.TemporaryDirectory(prefix="c3diner test ") as tmp:

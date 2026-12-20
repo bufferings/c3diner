@@ -24,6 +24,7 @@ description: 図で説明したいとき、設計の判断に資料が必要な�
 ## どう作るか
 
 - UTF-8 の HTML 一枚に CSS と必要な SVG を埋め込む。外部通信、JavaScript、外部フォントを使わない。入力中のコードや文字列はテキストとしてエスケープする。
+- `<head>` に `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` を置き、読み込みと実行をブラウザ側でも止める。
 - ページの言語、タイトル、viewport を指定する。図には viewBox と代替説明を付ける。狭い画面でもラベルが重ならず、色以外でも違いが分かるようにする。
 - `<main data-document="hub-flow" data-revision="1">` のように資料と版を識別する。
 - コメントを付けそうな段落、表の行、SVG の図形群や矢印に、意味が分かる一意の `id` を付ける。例は `id="reply-route"`。位置や表示順を ID にしない。
