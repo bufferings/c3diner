@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>返事は元の Worker に届くか？ | C3 Diner</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#f7f5ef; color:#182f32; font:16px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif}
+main {max-width:840px;margin:auto;padding:32px clamp(16px,5vw,54px) 50px}
+header {display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid;padding-bottom:10px}
+header b {font:bold italic 23px Georgia,serif}
+header span,code,figcaption {font-size:13px}
+h1 {font-size:clamp(25px,4vw,36px);line-height:1.42;letter-spacing:-.04em;margin:30px 0 10px}
+h2 {font-size:19px;margin:0 0 8px}
+p {margin:0}
+figure {margin:26px 0;padding:22px 12px 14px;background:white;border:1px solid #d6ddd7;border-radius:14px}
+svg {display:block;width:100%;max-width:540px;margin:auto}
+svg text {font-size:16px;text-anchor:middle;fill:currentColor;font-weight:600}
+svg .small {font-size:14px;font-weight:400}
+svg .ask {fill:#ad471d}
+svg .node {fill:#e4f4ec;stroke:#277261}
+figcaption {text-align:center;margin-top:12px;color:#516463}
+section {padding:16px 0;border-top:1px solid #c7d0c9}
+code {color:#28564f;background:#e4ebe5;padding:3px 5px;border-radius:4px;overflow-wrap:anywhere}
+blockquote {margin:12px 0 0;border-left:3px solid #ad471d;padding:0 12px}
+:target {outline:2px solid #d66a31;outline-offset:3px}
+@media(max-width:480px) {main{padding-top:20px} header b{font-size:19px} figure{padding:14px 5px} body{font-size:15px}}
+</style>
+</head>
+<body>
+<main data-document="hub-flow" data-revision="1">
+<header><b>C3 Diner</b><span>設計レビュー例　/　r1</span></header>
+<h1>返事は元の Worker に届くか？</h1>
+<p id="proposal">C3 Diner Hub で図を見ながら質問したい。最初の実験では、すでに動いている二つのセッションのうち、選んだ片方だけに返事を届けられるかを確かめる。</p>
+<figure>
+<svg viewBox="0 0 360 214" role="img" aria-labelledby="diagram-title diagram-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="diagram-title">選択した Worker への返信経路</title>
+<desc id="diagram-desc">Worker A と B の状態を Hub が参照する。A だけに返信できるかは未検証。破線が検証したい経路。</desc>
+<defs>
+<marker id="green-tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#277261"/></marker>
+<marker id="red-tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#ad471d"/></marker>
+</defs>
+<g id="worker-a"><rect x="8" y="5" width="160" height="60" rx="9" class="node"/><text x="88" y="30">Worker A</text><text class="small" x="88" y="51">選択中</text></g>
+<g id="worker-b"><rect x="192" y="5" width="160" height="60" rx="9" fill="#f2f4f2" stroke="#98a8a0"/><text x="272" y="30">Worker B</text><text class="small" x="272" y="51">作業中</text></g>
+<g id="status-route">
+<path d="M145 65 V92 H272 V65 M210 92 V151" stroke="#277261" stroke-width="1.8" fill="none" marker-end="url(#green-tip)"/>
+<text x="271" y="124" class="small">状態の取得</text>
+</g>
+<g id="reply-route">
+<path d="M39 154 V69" stroke="#ad471d" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#red-tip)"/>
+<text x="98" y="111" class="ask small">A への返信</text><text x="98" y="131" class="ask small">未検証</text>
+</g>
+<g id="hub"><rect x="8" y="154" width="344" height="54" rx="9" fill="#183d3a"/><text x="180" y="187" style="fill:white">C3 Diner Hub</text></g>
+</svg>
+<figcaption>実線は状態を読む経路、破線はこれから試す経路。</figcaption>
+</figure>
+<section id="evidence">
+<h2>分かっていること</h2>
+<p><code>claude agents --json --all</code> でバックグラウンドセッションの ID と状態を確認できる。<code>claude attach</code> を使えば、本人がターミナルで会話に参加できる。</p>
+</section>
+<section id="experiment">
+<h2>最初の実験</h2>
+<p>テスト用の A を選び、B の更新で表示順が入れ替わった後に、A 宛ての合言葉を一度送る。元の A だけに一度届き、B に届かず、新しい会話も増えなければ成功。対象が終了していたら送信を止める。</p>
+</section>
+<section id="fallback">
+<h2>確認したい判断</h2>
+<p>直接送信できなければ、初版では閲覧と返信文のコピーまでに絞り、本人が元のセッションで送信する案を推す。ターミナルとの往復は残る。この範囲で先に試してよいか？</p>
+</section>
+<section id="feedback">
+<h2>図へのコメント例</h2>
+<p><code>hub-flow r1 #reply-route</code></p>
+<blockquote>返信しようとした瞬間に A が終了したら、書きかけのコメントはどこに残る？</blockquote>
+</section>
+</main>
+</body>
+</html>

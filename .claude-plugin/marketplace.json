@@ -1,0 +1,11 @@
+{
+  "name": "c3diner",
+  "owner": { "name": "bufferings" },
+  "plugins": [
+    {
+      "name": "c3diner",
+      "source": "./plugins/c3diner",
+      "description": "Claude Code と一緒に仕事の進め方を試し、磨いていくためのスキル集。"
+    }
+  ]
+}

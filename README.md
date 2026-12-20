@@ -1,0 +1,127 @@
+# C3 Diner
+
+Claude Code と一緒に仕事をする中で、繰り返し役に立った考え方や手順を小さなスキルにしていく、個人の実験場です。
+名前の **C3** は、ハンドルネームの **cba** と **Claude Code** の3つの C から取りました。
+
+ふだんの会話で一つだけ使えます。まとまった仕事は独立した Worker に任せ、必要なときにその会話に参加できます。
+
+## 最初の一回
+
+リポジトリのルートで Claude Code を起動します。この方法では今回のセッションだけにプラグインを読み込みます。
+
+```sh
+claude --plugin-dir ./plugins/c3diner
+```
+
+入力欄で、例えば次のように頼んでください。
+
+```text
+/c3diner:principle-simplicity 月に数冊の読書メモを、書名で探せるようにしたい。最初から検索用の DB を用意する？
+```
+
+今の用途を満たす方法と、どんな要求が出てきたら判断を変えるかを確認します。Router や専用の保存先は不要です。
+
+## C3 Diner Skills
+
+### 判断に迷ったとき
+
+原則を一つずつ `principle-` で始まるスキルにしています。その場で必要なものを選べます。
+
+| こんなとき | スキル |
+| --- | --- |
+| この仕組みは今から必要だろうか | [principle-simplicity](plugins/c3diner/skills/principle-simplicity/SKILL.md) |
+| その結論は何を根拠に言えるのか | [principle-evidence](plugins/c3diner/skills/principle-evidence/SKILL.md) |
+| どちらを選ぶか。何が変われば判断も変わるか | [principle-tradeoffs](plugins/c3diner/skills/principle-tradeoffs/SKILL.md) |
+| 最初にどこまで変えれば試せるか | [principle-small-changes](plugins/c3diner/skills/principle-small-changes/SKILL.md) |
+
+### 仕事を進めるとき
+
+| こんなとき | スキル |
+| --- | --- |
+| 一件の仕事をバックグラウンドで任せたい | [delegation](plugins/c3diner/skills/delegation/SKILL.md) |
+| 並行作業で変更がぶつからないようにしたい | [worktree](plugins/c3diner/skills/worktree/SKILL.md) |
+| 結果が依頼に応えているか確かめたい | [verification](plugins/c3diner/skills/verification/SKILL.md) |
+| 図を見ながら設計の相談やレビューをしたい | [visual-review](plugins/c3diner/skills/visual-review/SKILL.md) |
+| 以前の判断を調べたい、今回の学びを残したい | [knowledge](plugins/c3diner/skills/knowledge/SKILL.md) |
+
+## 図を見ながら話す
+
+[設計レビューの例](examples/hub-flow-r1.html) を手元のブラウザで開いてください。図の破線には `reply-route`、確認したい判断には `fallback` という ID が付いています。次のように複数のコメントを一度に渡せます。
+
+```text
+/c3diner:visual-review examples/hub-flow-r1.html を読んで、次の2点に答えてください。今回は説明だけで、ファイルの変更は不要です。
+hub-flow r1 / Comment
+#reply-route 送信先が途中で終了したら、どう検出する？
+#fallback 返信の下書きを残すと、どんな問題がある？
+```
+
+改訂を頼むときは `Request changes`、特定の版の方針に合意するときは `Approve` を使えます。旧版を残し、同じ意味の要素には同じ ID を引き継ぎます。設計の承認は、その後に発生する操作の実行許可とは別です。
+
+## 仕事を任せる
+
+[Router](plugins/c3diner/agents/router.md) は複数の依頼を受けられる窓口です。一件ずつ独立した Claude Code セッションの [Worker](plugins/c3diner/agents/worker.md) に渡します。Worker が進め方を選び、必要に応じてサブエージェントを使います。
+
+```sh
+claude --plugin-dir ./plugins/c3diner --agent c3diner:router
+```
+
+```text
+このリポジトリの README とスキルの説明に食い違いがないか、Worker 一人に確認を任せてください。変更せず、根拠のファイル名と一緒に結果を返してください。
+```
+
+通常のセッションから `/c3diner:delegation` で直接任せることもできます。委譲には `--bg` と `claude agents` の使える Claude Code が必要です。対象のフォルダは事前に開いて信頼を確認してください。各 Worker は Claude Code の利用枠を使います。
+
+- `claude agents` で一覧を見て、目的の Worker の会話に参加できます。
+- `claude agents --json --all` で短い ID と状態を照合できます。`done` は直近の応答が終わった印です。実際の成果は返事や差分で確かめます。
+- `claude logs ID` で直近の出力を確認できます。`ID` は実際の短い ID に置き換えます。
+
+編集した Worker の作業場所は起動時と異なる場合があります。未コミットの変更を回収する前にセッションを削除しないでください。
+
+## 資料とメモの置き場所
+
+保存先はその都度指定できます。いつも同じ場所を使う場合は、Claude Code の起動前に `C3DINER_HOME` を設定します。既存の資料やメモを使う場合は、それらを保管しているディレクトリを指定してください。新しく作る場合の例です。
+
+```sh
+export C3DINER_HOME="$HOME/.c3diner"
+mkdir -p "$C3DINER_HOME/artifacts" "$C3DINER_HOME/knowledge"
+claude --plugin-dir ./plugins/c3diner
+```
+
+```text
+/c3diner:visual-review 読書メモを「一冊一ファイル」と「一日一ファイル」で残す場合の違いを、同じ本を二日に分けて読む例で図解してください。
+```
+
+```text
+/c3diner:knowledge 今回は一冊一ファイルにします。同じ本の前回のメモを探しやすくするためです。この判断を記録してください。
+```
+
+`artifacts/` に一枚で開ける HTML、`knowledge/` に記録を頼んだ Markdown を置きます。別のセッションからも保存先を参照できるかは、そのセッションで確認します。
+
+## 繰り返し使う
+
+リポジトリのルートでローカルのマーケットプレイスを登録し、プラグインをインストールします。このディレクトリは登録した場所に残します。
+
+```sh
+claude plugin marketplace add "$PWD"
+claude plugin install c3diner@c3diner
+```
+
+次のセッションからは `--plugin-dir` を省けます。仕事を任せたいプロジェクトで `claude --agent c3diner:router` を起動できます。
+
+## C3 Diner Hub
+
+複数のエージェントの動きを見ながら、質問に答えたり、図にコメントしたりできる Mac アプリを、別リポジトリ `c3diner-hub` で開発する構想です。すべてのスキルとエージェントは Hub なしで使えます。[構想と検証したいこと](docs/hub.md) をまとめました。
+
+## 変更を確かめる
+
+```sh
+python3 tests/check.py
+claude plugin validate .
+claude plugin validate ./plugins/c3diner
+```
+
+最初のコマンドは Python 3 の標準ライブラリと sh だけを使います。委譲先をテスト用のコマンドに置き換えるので、Claude Code は起動しません。残りは Claude Code の公式バリデーターです。
+
+実際のセッションでは、最初の例で原則を一つだけ呼べること、図への質問で元のファイルが変わらないこと、委譲で別の Worker が一件だけ起動することを確認します。
+
+[スキル](https://code.claude.com/docs/en/skills) · [プラグイン](https://code.claude.com/docs/en/plugins/create) · [エージェント](https://code.claude.com/docs/en/sub-agents) · [バックグラウンド実行](https://code.claude.com/docs/en/agent-view)
