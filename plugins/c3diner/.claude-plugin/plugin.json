@@ -2,5 +2,8 @@
   "name": "c3diner",
   "version": "0.1.0",
   "description": "設計の判断に使う小さな原則、委譲・検証・図解・作業場所・知識の扱いを支えるスキルと、Router・Worker の定義。",
-  "author": { "name": "bufferings" }
+  "author": {
+    "name": "bufferings"
+  },
+  "license": "MIT"
 }
