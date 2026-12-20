@@ -52,7 +52,7 @@ claude plugin install c3diner@c3diner
 
 ## 図を見ながら話す
 
-[設計レビューの例](examples/hub-flow-r1.html) を手元のブラウザで開いてください。図の破線には `reply-route`、確認したい判断には `fallback` という ID が付いています。次のように複数のコメントを一度に渡せます。
+このリポジトリの [設計レビューの例](examples/hub-flow-r1.html) を手元のブラウザで開いてください。下の依頼はリポジトリのルートで起動した場合の例です。ほかのプロジェクトから試すときは、パスをクローン先の絶対パスに置き換えます。図の破線には `reply-route`、確認したい判断には `fallback` という ID が付いています。次のように複数のコメントを一度に渡せます。
 
 ```text
 /c3diner:visual-review examples/hub-flow-r1.html を読んで、次の2点に答えてください。今回は説明だけで、ファイルの変更は不要です。
