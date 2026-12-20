@@ -5,6 +5,7 @@
 // 127.0.0.1 でだけ待ち受ける。答えは relay.sh (プラグインのフック) が待っている個別の確認にだけ届く。
 import { parseArgs } from "node:util";
 import page from "./index.html";
+import { checkText, findTranscript, parseTranscript, sendViaAttach } from "./chat";
 
 // relay.sh の待ち時間とフックの timeout より短くし、Hub が答えを返す前に相手が消えないようにする。
 export const HOLD_MS = 50 * 60 * 1000;
@@ -29,6 +30,8 @@ export type Pending = {
 
 export type Session = {
   id?: string;
+  sessionId?: string;
+  pid?: number;
   name?: string;
   kind?: string;
   state?: string;
@@ -85,7 +88,9 @@ function kindOf(hook: any): Pending["kind"] | null {
   return null;
 }
 
-export function startHub(options: { port: number; cwd?: string; claude?: string }) {
+export function startHub(options: { port: number; cwd?: string; claude?: string; projects?: string }) {
+  const claude = options.claude ?? "claude";
+  const sending = new Set<string>();
   const pending = new Map<string, Waiting>();
   let nextId = 1;
   let agents: { at: number; sessions: Session[]; error: string | null } = {
@@ -96,7 +101,7 @@ export function startHub(options: { port: number; cwd?: string; claude?: string 
 
   async function sessions() {
     if (Date.now() - agents.at < AGENTS_CACHE_MS) return agents;
-    const command = [options.claude ?? "claude", "agents", "--json", "--all"];
+    const command = [claude, "agents", "--json", "--all"];
     if (options.cwd) command.push("--cwd", options.cwd);
     try {
       const proc = Bun.spawn(command, { stdout: "pipe", stderr: "pipe", timeout: 15000 });
@@ -143,6 +148,17 @@ export function startHub(options: { port: number; cwd?: string; claude?: string 
   const local = (req: Request, server: { port?: number }) =>
     [`127.0.0.1:${server.port}`, `localhost:${server.port}`].includes(req.headers.get("host") ?? "");
   const forbidden = () => new Response("forbidden", { status: 403 });
+  // 画面から書き込む要求: 同じ Origin と独自ヘッダーと JSON を求める
+  const fromPage = (req: Request, server: { port?: number }) => {
+    const origin = req.headers.get("origin");
+    return (
+      local(req, server) &&
+      (origin === `http://127.0.0.1:${server.port}` || origin === `http://localhost:${server.port}`) &&
+      req.headers.get("x-c3diner-hub") === "1" &&
+      req.headers.get("content-type") === "application/json"
+    );
+  };
+  const findSession = async (id: string) => (await sessions()).sessions.find((s) => s.id === id);
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -174,18 +190,49 @@ export function startHub(options: { port: number; cwd?: string; claude?: string 
           return Response.json({ sessions: list, error, pending: items });
         },
       },
+      "/api/transcript": {
+        async GET(req, server) {
+          if (!local(req, server) || req.headers.get("x-c3diner-hub") !== "1") return forbidden();
+          const session = await findSession(new URL(req.url).searchParams.get("id") ?? "");
+          if (!session?.sessionId) return Response.json({ error: "担当が見つかりません" }, { status: 404 });
+          const path = await findTranscript(session.sessionId, options.projects);
+          if (!path) return Response.json({ bubbles: [] });
+          return Response.json({ bubbles: parseTranscript(await Bun.file(path).text()) });
+        },
+      },
+      "/api/send": {
+        async POST(req, server) {
+          if (!fromPage(req, server)) return forbidden();
+          let body: { id?: string; text?: string };
+          try {
+            body = await req.json();
+          } catch {
+            return Response.json({ error: "形式が正しくありません" }, { status: 400 });
+          }
+          const id = String(body?.id ?? "");
+          const text = String(body?.text ?? "");
+          const invalid = checkText(text);
+          if (invalid) return Response.json({ error: invalid }, { status: 400 });
+          const session = await findSession(id);
+          if (!session) return Response.json({ error: "担当が見つかりません" }, { status: 404 });
+          if ([...pending.values()].some((p) => p.job === id) || session.status === "waiting")
+            return Response.json({ error: "質問か許可の確認を待っています。カードか claude attach で答えてください" }, { status: 409 });
+          if (sending.has(id)) return Response.json({ error: "前の送信がまだ終わっていません" }, { status: 409 });
+          sending.add(id);
+          try {
+            const failure = await sendViaAttach({ claude, id, cwd: session.cwd, text });
+            if (failure) return Response.json({ error: failure }, { status: 409 });
+            return Response.json({ ok: true });
+          } catch (e) {
+            return Response.json({ error: `attach を開けませんでした: ${e}` }, { status: 500 });
+          } finally {
+            sending.delete(id);
+          }
+        },
+      },
       "/api/answer": {
         async POST(req, server) {
-          const origin = req.headers.get("origin");
-          const sameOrigin =
-            origin === `http://127.0.0.1:${server.port}` || origin === `http://localhost:${server.port}`;
-          if (
-            !local(req, server) ||
-            !sameOrigin ||
-            req.headers.get("x-c3diner-hub") !== "1" ||
-            req.headers.get("content-type") !== "application/json"
-          )
-            return forbidden();
+          if (!fromPage(req, server)) return forbidden();
           let answer: Answer;
           try {
             answer = await req.json();

@@ -114,7 +114,7 @@ bun install
 bun server.ts
 ```
 
-Hub を起動していないときは、これまでどおり `claude attach ID` で答えます。すべてのスキルとエージェントは Hub なしで使えます。仕組みと未確認の点は [docs/hub.md](docs/hub.md) にまとめました。
+担当の「会話」を押すと右ペインに会話が出て、そこから本文を送れます。Hub を起動していないときは、これまでどおり `claude attach ID` で答えます。すべてのスキルとエージェントは Hub なしで使えます。仕組みと未確認の点は [docs/hub.md](docs/hub.md) にまとめました。
 
 ## C3 Diner を育てる
 
