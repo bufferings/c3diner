@@ -1,0 +1,29 @@
+{
+  "description": "バックグラウンドセッションの質問と許可の確認を、起動中の C3 Diner Hub に回す。Hub がなければ何もしない。",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hub/relay.py\"",
+            "timeout": 3600
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hub/relay.py\"",
+            "timeout": 3600
+          }
+        ]
+      }
+    ]
+  }
+}

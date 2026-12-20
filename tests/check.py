@@ -1,11 +1,16 @@
 """リポジトリの整合性と Worker の起動引数を、Claude Code を使わずに確認する。"""
 
 import json
+import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
+import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -107,6 +112,129 @@ class C3DinerTests(unittest.TestCase):
                 self.assertEqual(run(args, task).returncode, 2)
             self.assertEqual(run(["demo"], " \t\n").returncode, 2)
             self.assertEqual(run(["demo"], task, 9).returncode, 9)
+
+    def test_hub_relay(self):
+        hooks = json.loads(read(PLUGIN / "hooks/hooks.json"))["hooks"]
+        self.assertEqual(set(hooks), {"PreToolUse", "PermissionRequest"})
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        with tempfile.TemporaryDirectory(prefix="c3diner hub ") as tmp:
+            folder = Path(tmp)
+            stub = folder / "claude"
+            stub.write_text('#!/bin/sh\necho \'[{"kind":"background","id":"job1","state":"working"},'
+                            '{"kind":"interactive"}]\'\n')
+            stub.chmod(0o700)
+            hub = subprocess.Popen(
+                ["python3", PLUGIN / "hub/hub.py", "--port", str(port), "--claude", stub],
+                stdout=subprocess.PIPE, text=True,
+            )
+            self.addCleanup(hub.stdout.close)
+            self.addCleanup(hub.kill)
+            self.assertIn(str(port), hub.stdout.readline())
+            base = f"http://127.0.0.1:{port}"
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+            def relay(hook, job=True):
+                env = {"PATH": os.environ["PATH"], "C3DINER_HUB_PORT": str(port)}
+                if job:
+                    env["CLAUDE_JOB_DIR"] = str(folder / "jobs/job1")
+                return subprocess.run(
+                    ["python3", PLUGIN / "hub/relay.py"], input=json.dumps(hook),
+                    capture_output=True, text=True, env=env, timeout=30,
+                )
+
+            def call(path, data=None, origin=base, token=None):
+                headers = {"Host": f"127.0.0.1:{port}"}
+                if token:
+                    headers["X-Hub-Token"] = token
+                if data is not None:
+                    headers |= {"Content-Type": "application/json", "Origin": origin}
+                    data = json.dumps(data).encode()
+                request = urllib.request.Request(base + path, data, headers)
+                try:
+                    with opener.open(request, timeout=10) as response:
+                        return response.status, response.read()
+                except urllib.error.HTTPError as error:
+                    return error.code, error.read()
+
+            status, page = call("/")
+            token = re.search(r'const TOKEN = "([^"]+)"', page.decode())[1]
+            self.assertEqual(call("/api/state")[0], 403)
+
+            def wait_pending():
+                for _ in range(50):
+                    state = json.loads(call("/api/state", token=token)[1])
+                    if state["pending"]:
+                        return state
+                    time.sleep(0.1)
+                self.fail("pending item not shown")
+
+            def answer_async(hook):
+                box = {}
+                thread = threading.Thread(target=lambda: box.update(result=relay(hook)))
+                thread.start()
+                return thread, box
+
+            question = {"question": "どちら？", "header": "方式", "multiSelect": False,
+                        "options": [{"label": "A", "description": ""}, {"label": "B", "description": ""}]}
+            ask = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion",
+                   "tool_input": {"questions": [question]}, "cwd": tmp}
+            thread, box = answer_async(ask)
+            state = wait_pending()
+            self.assertEqual([s["id"] for s in state["sessions"]], ["job1"])
+            item, = state["pending"]
+            self.assertEqual((item["job"], item["kind"]), ("job1", "question"))
+            answer = {"id": item["id"], "action": "answer", "answers": {"どちら？": "B"}}
+            self.assertEqual(call("/api/answer", answer, origin="http://evil.example", token=token)[0], 403)
+            self.assertEqual(call("/api/answer", answer)[0], 403)
+            self.assertEqual(call("/api/answer", {**answer, "answers": {}}, token=token)[0], 400)
+            self.assertEqual(call("/api/answer", answer, token=token)[0], 200)
+            thread.join(30)
+            output = json.loads(box["result"].stdout)["hookSpecificOutput"]
+            self.assertEqual(output["permissionDecision"], "allow")
+            self.assertEqual(output["updatedInput"]["answers"], {"どちら？": "B"})
+            self.assertEqual(output["updatedInput"]["questions"], [question])
+            self.assertEqual(call("/api/answer", answer, token=token)[0], 409)
+
+            bash = {"hook_event_name": "PermissionRequest", "tool_name": "Bash",
+                    "tool_input": {"command": "rm -rf build"}, "cwd": tmp}
+            for action, expected in (("deny", "deny"), ("allow", "allow"), ("terminal", None)):
+                thread, box = answer_async(bash)
+                item, = wait_pending()["pending"]
+                self.assertEqual(call("/api/answer", {"id": item["id"], "action": action,
+                                                      "message": "不要"}, token=token)[0], 200)
+                thread.join(30)
+                out = box["result"].stdout.strip()
+                if expected is None:
+                    self.assertEqual(out, "")
+                else:
+                    decision = json.loads(out)["hookSpecificOutput"]["decision"]
+                    self.assertEqual(decision["behavior"], expected)
+
+            gone = subprocess.Popen(
+                ["python3", PLUGIN / "hub/relay.py"], stdin=subprocess.PIPE, text=True,
+                env={"PATH": os.environ["PATH"], "C3DINER_HUB_PORT": str(port),
+                     "CLAUDE_JOB_DIR": str(folder / "jobs/job1")},
+            )
+            gone.stdin.write(json.dumps(bash))
+            gone.stdin.close()
+            wait_pending()
+            gone.kill()
+            gone.wait()
+            for _ in range(50):
+                if not json.loads(call("/api/state", token=token)[1])["pending"]:
+                    break
+                time.sleep(0.1)
+            else:
+                self.fail("pending item stayed after the hook ended")
+
+            self.assertEqual(relay(bash, job=False).stdout, "")
+            self.assertEqual(relay({**ask, "tool_name": "Bash"}).stdout, "")
+            hub.kill()
+            hub.wait()
+            self.assertEqual(relay(bash).returncode, 0)
+            self.assertEqual(relay(bash).stdout, "")
 
 
 if __name__ == "__main__":
