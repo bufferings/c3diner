@@ -5,15 +5,21 @@ Claude Code と一緒に仕事をする中で、繰り返し役に立った考�
 
 ふだんの会話で一つだけ使えます。まとまった仕事は独立した Worker に任せ、必要なときにその会話に参加できます。
 
-## 最初の一回
+## 使い始める
 
-リポジトリのルートで Claude Code を起動します。この方法では今回のセッションだけにプラグインを読み込みます。
+GitHub からマーケットプレイスを登録し、プラグインをインストールします。一度入れれば、どのプロジェクトのフォルダで起動しても使えます。
 
 ```sh
-claude --plugin-dir ./plugins/c3diner
+claude plugin marketplace add bufferings/c3diner
+claude plugin install c3diner@c3diner
 ```
 
-入力欄で、例えば次のように頼んでください。
+更新を取り込むときは `claude plugin marketplace update c3diner` を実行します。
+このリポジトリでスキルを直しながら試すときは、末尾の「C3 Diner を育てる」の手順を使います。
+
+## 最初の一回
+
+使いたいプロジェクトのフォルダで `claude` を起動し、入力欄で例えば次のように頼んでください。
 
 ```text
 /c3diner:principle-simplicity 月に数冊の読書メモを、書名で探せるようにしたい。最初から検索用の DB を用意する？
@@ -62,7 +68,7 @@ hub-flow r1 / Comment
 [Router](plugins/c3diner/agents/router.md) は複数の依頼を受けられる窓口です。一件ずつ独立した Claude Code セッションの [Worker](plugins/c3diner/agents/worker.md) に渡します。Worker が進め方を選び、必要に応じてサブエージェントを使います。
 
 ```sh
-claude --plugin-dir ./plugins/c3diner --agent c3diner:router
+claude --agent c3diner:router
 ```
 
 ```text
@@ -84,7 +90,7 @@ claude --plugin-dir ./plugins/c3diner --agent c3diner:router
 ```sh
 export C3DINER_HOME="$HOME/.c3diner"
 mkdir -p "$C3DINER_HOME/artifacts" "$C3DINER_HOME/knowledge"
-claude --plugin-dir ./plugins/c3diner
+claude
 ```
 
 ```text
@@ -97,22 +103,28 @@ claude --plugin-dir ./plugins/c3diner
 
 `artifacts/` に一枚で開ける HTML、`knowledge/` に記録を頼んだ Markdown を置きます。別のセッションからも保存先を参照できるかは、そのセッションで確認します。
 
-## 繰り返し使う
+## C3 Diner Hub
 
-リポジトリのルートでローカルのマーケットプレイスを登録し、プラグインをインストールします。このディレクトリは登録した場所に残します。
+複数のエージェントの動きを見ながら、質問に答えたり、図にコメントしたりできる Mac アプリを、別リポジトリ `c3diner-hub` で開発する構想です。すべてのスキルとエージェントは Hub なしで使えます。[構想と検証したいこと](docs/hub.md) をまとめました。
+
+## C3 Diner を育てる
+
+スキルを直しながら試すときは、このリポジトリのルートで起動します。`--plugin-dir` で読み込んだプラグインは今回のセッションだけで使われ、未 push の変更をそのまま試せます。ルートの [CLAUDE.md](CLAUDE.md) にある開発用のメモも読み込まれます。
+
+```sh
+claude --plugin-dir ./plugins/c3diner
+```
+
+インストールした状態での動きを push 前に確かめたいときは、手元のリポジトリをマーケットプレイスとして登録します。
 
 ```sh
 claude plugin marketplace add "$PWD"
 claude plugin install c3diner@c3diner
 ```
 
-次のセッションからは `--plugin-dir` を省けます。仕事を任せたいプロジェクトで `claude --agent c3diner:router` を起動できます。
+GitHub から登録したマーケットプレイスと名前が同じ `c3diner` なので、先に `claude plugin marketplace remove c3diner` で外しておきます。試し終えたら GitHub から登録し直します。
 
-## C3 Diner Hub
-
-複数のエージェントの動きを見ながら、質問に答えたり、図にコメントしたりできる Mac アプリを、別リポジトリ `c3diner-hub` で開発する構想です。すべてのスキルとエージェントは Hub なしで使えます。[構想と検証したいこと](docs/hub.md) をまとめました。
-
-## 変更を確かめる
+### 変更を確かめる
 
 ```sh
 python3 tests/check.py
